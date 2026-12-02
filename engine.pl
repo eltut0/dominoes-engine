@@ -3,6 +3,8 @@
     choose_move/3    % +Game, +Options, -Move
 ]).
 
+:- use_module(engine_rules, []).
+
 /** <module> Public API of the domino engine (v1)
 
 Stateless: every call receives the whole situation in a single term
