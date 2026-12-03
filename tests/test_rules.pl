@@ -43,3 +43,23 @@ test(uses_ends_after_several_plays) :-
     M == [move(t(1, 4), left), move(t(2, 6), right)].
 
 :- end_tests(legal_moves_non_empty_board).
+
+:- begin_tests(legal_moves_empty_board).
+
+test(every_tile_is_legal) :-
+    legal_moves(game(0, [t(1, 2), t(3, 3), t(0, 6)], []), M),
+    M == [move(t(1, 2), left), move(t(3, 3), left), move(t(0, 6), left)].
+test(only_left_is_offered) :-
+    legal_moves(game(0, [t(4, 5)], []), M),
+    M == [move(t(4, 5), left)].
+test(tile_is_normalized) :-
+    legal_moves(game(0, [t(6, 2)], []), M),
+    M == [move(t(2, 6), left)].
+test(only_passes_in_history_is_still_empty) :-
+    legal_moves(game(1, [t(2, 2)], [passed(0)]), M),
+    M == [move(t(2, 2), left)].
+test(empty_hand_and_empty_board_means_pass) :-
+    legal_moves(game(0, [], []), M),
+    M == [pass].
+
+:- end_tests(legal_moves_empty_board).

@@ -16,9 +16,9 @@ Internal module: clients must use the `engine` module instead.
 %
 %   Moves is the list of legal moves for the player.
 %
-%   Work in progress (step 3):
-%     * Only boards with tiles are handled. On an empty board no
-%       candidate is generated yet (step 4).
+%   Work in progress (step 4):
+%     * On an empty board every tile of the hand is a candidate,
+%       offered only with side `left`.
 %     * Moves are in hand order, `left` before `right`, with no
 %       collapsing or sorting yet (step 5).
 %     * When there is no candidate, Moves is [pass].
@@ -35,6 +35,13 @@ legal_moves(game(_Seat, Hand, Plays), Moves) :-
 %   Move is a `move(Tile, Side)` that fits the board. Backtracking
 %   enumerates every tile of the hand and every side.
 %   The tile in the move is normalized (A =< B).
+%
+%   On an empty board there are no ends to match: every tile is
+%   legal, and since the side of the first play is irrelevant, only
+%   `left` is offered.
+candidate_move(empty, Hand, move(Tile, left)) :-
+    member(RawTile, Hand),
+    normalize_tile(RawTile, Tile).
 candidate_move(ends(Left, Right), Hand, move(Tile, Side)) :-
     member(RawTile, Hand),
     normalize_tile(RawTile, Tile),
