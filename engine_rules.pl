@@ -16,18 +16,21 @@ Internal module: clients must use the `engine` module instead.
 %
 %   Moves is the list of legal moves for the player.
 %
-%   Work in progress (step 4):
-%     * On an empty board every tile of the hand is a candidate,
-%       offered only with side `left`.
-%     * Moves are in hand order, `left` before `right`, with no
-%       collapsing or sorting yet (step 5).
-%     * When there is no candidate, Moves is [pass].
+%     * Sorted (standard order of terms) and free of duplicates.
+%     * Equivalent moves are collapsed: if both board ends carry the
+%       same value, a tile that fits is offered only as `left`.
+%     * On an empty board every tile of the hand is offered, only
+%       with side `left`.
+%     * Never empty: when no tile fits, Moves is [pass].
+%
+%   Work in progress: input validation arrives in step 6.
 legal_moves(game(_Seat, Hand, Plays), Moves) :-
     board_ends(Plays, Ends),
     findall(Move, candidate_move(Ends, Hand, Move), Candidates),
-    (   Candidates == []
+    sort(Candidates, Sorted),
+    (   Sorted == []
     ->  Moves = [pass]
-    ;   Moves = Candidates
+    ;   Moves = Sorted
     ).
 
 %!  candidate_move(+Ends, +Hand, -Move) is nondet.
@@ -45,10 +48,17 @@ candidate_move(empty, Hand, move(Tile, left)) :-
 candidate_move(ends(Left, Right), Hand, move(Tile, Side)) :-
     member(RawTile, Hand),
     normalize_tile(RawTile, Tile),
-    (   Side = left,  End = Left
-    ;   Side = right, End = Right
-    ),
+    side_end(Left, Right, Side, End),
     fits(Tile, End).
+
+%!  side_end(+Left, +Right, ?Side, -End) is nondet.
+%
+%   End is the board end value that corresponds to Side.
+%   When both ends carry the same value, `right` is equivalent to
+%   `left` and is not offered.
+side_end(Left, _Right, left, Left).
+side_end(Left, Right, right, Right) :-
+    Left =\= Right.
 
 %!  fits(+Tile, +End) is semidet.
 %

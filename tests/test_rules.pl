@@ -20,9 +20,9 @@ test(fits_right_only) :-
 test(fits_both_sides) :-
     legal_moves(game(0, [t(3, 5)], [played(1, t(3, 5), left)]), M),
     M == [move(t(3, 5), left), move(t(3, 5), right)].
-test(follows_hand_order) :-
+test(sorted_not_in_hand_order) :-
     legal_moves(game(0, [t(5, 6), t(3, 4)], [played(1, t(3, 5), left)]), M),
-    M == [move(t(5, 6), right), move(t(3, 4), left)].
+    M == [move(t(3, 4), left), move(t(5, 6), right)].
 test(tile_in_move_is_normalized) :-
     legal_moves(game(0, [t(6, 3)], [played(1, t(3, 5), left)]), M),
     M == [move(t(3, 6), left)].
@@ -46,9 +46,9 @@ test(uses_ends_after_several_plays) :-
 
 :- begin_tests(legal_moves_empty_board).
 
-test(every_tile_is_legal) :-
+test(every_tile_is_legal_and_sorted) :-
     legal_moves(game(0, [t(1, 2), t(3, 3), t(0, 6)], []), M),
-    M == [move(t(1, 2), left), move(t(3, 3), left), move(t(0, 6), left)].
+    M == [move(t(0, 6), left), move(t(1, 2), left), move(t(3, 3), left)].
 test(only_left_is_offered) :-
     legal_moves(game(0, [t(4, 5)], []), M),
     M == [move(t(4, 5), left)].
@@ -63,3 +63,36 @@ test(empty_hand_and_empty_board_means_pass) :-
     M == [pass].
 
 :- end_tests(legal_moves_empty_board).
+
+:- begin_tests(legal_moves_finishing).
+
+% Board with a single double t(4,4): both ends are 4.
+
+test(equal_ends_offer_only_left) :-
+    legal_moves(game(1, [t(4, 6)], [played(0, t(4, 4), left)]), M),
+    M == [move(t(4, 6), left)].
+test(equal_ends_with_double_in_hand) :-
+    legal_moves(game(1, [t(4, 4)], [played(0, t(4, 4), left)]), M),
+    M == [move(t(4, 4), left)].
+test(equal_ends_nothing_fits_means_pass) :-
+    legal_moves(game(1, [t(1, 2)], [played(0, t(4, 4), left)]), M),
+    M == [pass].
+test(equal_ends_after_longer_play) :-
+    Plays = [played(0, t(3, 5), left),
+             played(1, t(5, 6), right),
+             played(2, t(3, 6), left)],
+    % ends are 6 and 6
+    legal_moves(game(3, [t(6, 1), t(2, 2)], Plays), M),
+    M == [move(t(1, 6), left)].
+test(duplicates_are_removed) :-
+    legal_moves(game(0, [t(1, 2), t(2, 1)], []), M),
+    M == [move(t(1, 2), left)].
+test(mixed_hand_is_sorted) :-
+    legal_moves(game(0, [t(5, 6), t(3, 5), t(3, 4)],
+                     [played(1, t(3, 5), left)]), M),
+    M == [move(t(3, 4), left),
+          move(t(3, 5), left),
+          move(t(3, 5), right),
+          move(t(5, 6), right)].
+
+:- end_tests(legal_moves_finishing).
