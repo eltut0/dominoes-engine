@@ -7,6 +7,7 @@
 :- use_module(engine_input).
 :- use_module(engine_board).
 :- use_module(engine_tile).
+:- use_module(engine_strategy).
 
 /** <module> Game rules and bot logic of the domino engine
 
@@ -72,5 +73,16 @@ fits(Tile, End) :-
 
 %!  choose_move(+Game, +Options, -Move) is det.
 %
-%   Placeholder: always passes. Implemented after legal_moves/2.
-choose_move(_Game, _Options, pass).
+%   Move is the move the bot picks from legal_moves/2.
+%
+%   Steps, in this order:
+%     1. Options are validated (so a bad strategy name is reported
+%        even if the only move is `pass`).
+%     2. The legal moves are computed (this validates Game).
+%     3. The strategy chooses one of them.
+%
+%   Raises: see strategy_option/2 and legal_moves/2.
+choose_move(Game, Options, Move) :-
+    strategy_option(Options, Strategy),
+    legal_moves(Game, Moves),
+    select_move(Strategy, Game, Moves, Move).
