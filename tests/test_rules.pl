@@ -84,9 +84,6 @@ test(equal_ends_after_longer_play) :-
     % ends are 6 and 6
     legal_moves(game(3, [t(6, 1), t(2, 2)], Plays), M),
     M == [move(t(1, 6), left)].
-test(duplicates_are_removed) :-
-    legal_moves(game(0, [t(1, 2), t(2, 1)], []), M),
-    M == [move(t(1, 2), left)].
 test(mixed_hand_is_sorted) :-
     legal_moves(game(0, [t(5, 6), t(3, 5), t(3, 4)],
                      [played(1, t(3, 5), left)]), M),
@@ -96,3 +93,61 @@ test(mixed_hand_is_sorted) :-
           move(t(5, 6), right)].
 
 :- end_tests(legal_moves_finishing).
+
+:- begin_tests(legal_moves_validation).
+
+% Game shape
+test(game_is_not_a_game, throws(error(type_error(game, foo), _))) :-
+    legal_moves(foo, _).
+test(game_is_unbound, throws(error(instantiation_error, _))) :-
+    legal_moves(_, _).
+
+% Seat
+test(seat_too_high, throws(error(domain_error(seat, 4), _))) :-
+    legal_moves(game(4, [], []), _).
+test(seat_negative, throws(error(domain_error(seat, -1), _))) :-
+    legal_moves(game(-1, [], []), _).
+test(seat_not_integer, throws(error(type_error(integer, a), _))) :-
+    legal_moves(game(a, [], []), _).
+test(seat_unbound, throws(error(instantiation_error, _))) :-
+    legal_moves(game(_, [], []), _).
+
+% Hand
+test(hand_not_a_list, throws(error(type_error(list, foo), _))) :-
+    legal_moves(game(0, foo, []), _).
+test(hand_with_invalid_tile, throws(error(domain_error(pip, 7), _))) :-
+    legal_moves(game(0, [t(7, 1)], []), _).
+test(hand_with_non_tile, throws(error(type_error(tile, foo), _))) :-
+    legal_moves(game(0, [foo], []), _).
+test(duplicate_tile_exact,
+     throws(error(domain_error(duplicate_tile, t(1, 2)), _))) :-
+    legal_moves(game(0, [t(1, 2), t(3, 4), t(1, 2)], []), _).
+test(duplicate_tile_reversed,
+     throws(error(domain_error(duplicate_tile, t(1, 2)), _))) :-
+    legal_moves(game(0, [t(1, 2), t(2, 1)], []), _).
+
+% Plays
+test(plays_not_a_list, throws(error(type_error(list, foo), _))) :-
+    legal_moves(game(0, [], foo), _).
+test(unknown_play, throws(error(domain_error(play, jump(1)), _))) :-
+    legal_moves(game(0, [], [jump(1)]), _).
+test(played_with_bad_seat, throws(error(domain_error(seat, 7), _))) :-
+    legal_moves(game(0, [], [played(7, t(3, 5), left)]), _).
+test(passed_with_bad_seat, throws(error(domain_error(seat, 9), _))) :-
+    legal_moves(game(0, [], [passed(9)]), _).
+test(inconsistent_history,
+     throws(error(domain_error(fitting_tile, t(2, 4)-3), _))) :-
+    legal_moves(game(0, [], [played(0, t(3, 5), left),
+                             played(1, t(2, 4), left)]), _).
+test(invalid_side,
+     throws(error(type_error(oneof([left, right]), up), _))) :-
+    legal_moves(game(0, [], [played(0, t(3, 5), left),
+                             played(1, t(5, 6), up)]), _).
+
+% Valid input still works
+test(every_seat_is_accepted) :-
+    forall(between(0, 3, S),
+           ( legal_moves(game(S, [t(1, 2)], []), M),
+             M == [move(t(1, 2), left)] )).
+
+:- end_tests(legal_moves_validation).

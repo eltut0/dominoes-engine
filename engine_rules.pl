@@ -4,6 +4,7 @@
 ]).
 
 :- use_module(library(lists)).
+:- use_module(engine_input).
 :- use_module(engine_board).
 :- use_module(engine_tile).
 
@@ -23,8 +24,11 @@ Internal module: clients must use the `engine` module instead.
 %       with side `left`.
 %     * Never empty: when no tile fits, Moves is [pass].
 %
-%   Work in progress: input validation arrives in step 6.
-legal_moves(game(_Seat, Hand, Plays), Moves) :-
+%   Raises an exception if Game is malformed (see validate_game/1 and
+%   board_ends/2).
+legal_moves(Game, Moves) :-
+    validate_game(Game),
+    Game = game(_Seat, Hand, Plays),
     board_ends(Plays, Ends),
     findall(Move, candidate_move(Ends, Hand, Move), Candidates),
     sort(Candidates, Sorted),
