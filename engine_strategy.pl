@@ -30,8 +30,8 @@ level down to `first`. Each one is a filter over the candidates:
 `first` is always the last filter and keeps exactly one move, so the
 cascade always ends with a single move.
 
-Work in progress: `first` and `heavy` are implemented. `double`,
-`partner` and `block` have no opinion yet (step 3, 5 and 7).
+Work in progress: `first`, `heavy` and `double` are implemented.
+`partner` and `block` have no opinion yet (steps 5 and 7).
 
 Internal module: clients must use the `engine` module instead.
 */
@@ -111,6 +111,9 @@ apply_level(Game, Level, Candidates, Kept) :-
 %
 %   Fits are the candidates that fit the criterion of Level, or []
 %   when none does or the criterion does not apply.
+%
+%   One clause per level, selected by the first argument, so that no
+%   choicepoint is left behind.
 
 % Level 1: the first candidate. Always decides.
 level_filter(first, _Game, [Move|_], [Move]).
@@ -119,10 +122,11 @@ level_filter(first, _Game, [Move|_], [Move]).
 level_filter(heavy, _Game, Moves, Heaviest) :-
     heaviest_moves(Moves, Heaviest).
 
-% Levels 3 to 5: not implemented yet, so no opinion.
-% One clause per level (instead of a variable first argument) so that
-% SWI-Prolog can pick the clause by indexing and leave no choicepoint.
-level_filter(double,  _Game, _Moves, []).
+% Level 3: doubles.
+level_filter(double, _Game, Moves, Doubles) :-
+    include(is_double_move, Moves, Doubles).
+
+% Levels 4 and 5: not implemented yet, so no opinion.
 level_filter(partner, _Game, _Moves, []).
 level_filter(block,   _Game, _Moves, []).
 
@@ -143,3 +147,8 @@ move_weight(move(t(A, B), _Side), Weight) :-
 has_weight(Weight, Move) :-
     move_weight(Move, W),
     W =:= Weight.
+
+%!  is_double_move(+Move) is semidet.
+%
+%   True if the tile of Move is a double, such as t(4,4).
+is_double_move(move(t(A, A), _Side)).
