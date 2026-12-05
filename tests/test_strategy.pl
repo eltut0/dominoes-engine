@@ -67,3 +67,51 @@ test(invalid_game_is_reported, throws(error(type_error(game, foo), _))) :-
     choose_move(foo, [], _).
 
 :- end_tests(choose_move_validation).
+
+:- begin_tests(choose_move_heavy).
+
+% Board t(3,5): ends are 3 and 5.
+
+test(picks_the_heaviest_tile) :-
+    % legal: t(3,4) left (7 pips), t(5,6) right (11 pips)
+    choose_move(game(0, [t(5, 6), t(3, 4)], [played(1, t(3, 5), left)]),
+                [strategy(heavy)], M),
+    M == move(t(5, 6), right).
+test(tie_is_decided_by_first) :-
+    % legal sorted: t(2,5) right (7), t(3,4) left (7)
+    choose_move(game(0, [t(3, 4), t(5, 2)], [played(1, t(3, 5), left)]),
+                [strategy(heavy)], M),
+    M == move(t(2, 5), right).
+test(works_on_empty_board) :-
+    choose_move(game(0, [t(1, 2), t(6, 6), t(0, 6)], []),
+                [strategy(heavy)], M),
+    M == move(t(6, 6), left).
+test(tile_that_fits_both_sides_keeps_both) :-
+    % t(3,5) (8 pips) fits left and right; first decides: left
+    choose_move(game(0, [t(3, 5), t(0, 3)], [played(1, t(3, 5), left)]),
+                [strategy(heavy)], M),
+    M == move(t(3, 5), left).
+
+:- end_tests(choose_move_heavy).
+
+:- begin_tests(choose_move_cascade).
+
+test(active_levels_of_first) :-
+    engine_strategy:active_levels(first, L),
+    L == [first].
+test(active_levels_of_heavy) :-
+    engine_strategy:active_levels(heavy, L),
+    L == [heavy, first].
+test(active_levels_of_block) :-
+    engine_strategy:active_levels(block, L),
+    L == [block, partner, double, heavy, first].
+test(levels_without_opinion_fall_back_to_heavy) :-
+    % No doubles, no partner play and no passes: double, partner and
+    % block have nothing to say, so the decision falls down to heavy.
+    forall(member(S, [double, partner, block]),
+           ( choose_move(game(0, [t(5, 6), t(3, 4)],
+                              [played(1, t(3, 5), left)]),
+                         [strategy(S)], M),
+             M == move(t(5, 6), right) )).
+
+:- end_tests(choose_move_cascade).

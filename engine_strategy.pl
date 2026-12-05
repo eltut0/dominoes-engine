@@ -5,6 +5,7 @@
 
 :- use_module(library(error)).
 :- use_module(library(lists)).
+:- use_module(library(apply)).
 
 /** <module> Bot strategies of the domino engine
 
@@ -16,8 +17,21 @@ Strategies, from simplest to most sophisticated (level = position):
 
     first, heavy, double, partner, block
 
-Work in progress (step 1): every strategy still behaves like `first`.
-The cascade and the other strategies arrive in the next steps.
+## Cascade
+
+`strategy(Name)` selects the TOP of a cascade that includes every
+strategy of lower level. The active strategies run from the highest
+level down to `first`. Each one is a filter over the candidates:
+
+  * If at least one candidate fits its criterion, only those stay.
+  * If none fits (or the criterion does not apply), it has no opinion
+    and keeps all candidates unchanged.
+
+`first` is always the last filter and keeps exactly one move, so the
+cascade always ends with a single move.
+
+Work in progress: `first` and `heavy` are implemented. `double`,
+`partner` and `block` have no opinion yet (step 3, 5 and 7).
 
 Internal module: clients must use the `engine` module instead.
 */
@@ -59,19 +73,73 @@ valid_strategy(Name) :-
 %!  select_move(+Strategy, +Game, +Moves, -Move) is det.
 %
 %   Move is the move chosen from Moves (the result of legal_moves/2,
-%   never empty).
+%   never empty) by running the cascade that starts at Strategy.
 %
-%     * If Moves is `[pass]`, Move is `pass` whatever the strategy.
-%     * Otherwise (for now) Move is the first move of Moves.
-%
-%   Strategy and Game are not used yet: later steps need them.
-select_move(_Strategy, _Game, Moves, Move) :-
+%   If Moves is `[pass]`, Move is `pass` whatever the strategy.
+select_move(Strategy, Game, Moves, Move) :-
     (   Moves == [pass]
     ->  Move = pass
-    ;   first_move(Moves, Move)
+    ;   active_levels(Strategy, Levels),
+        foldl(apply_level(Game), Levels, Moves, [Move])
     ).
 
-%!  first_move(+Moves, -Move) is det.
+%!  active_levels(+Strategy, -Active) is det.
 %
-%   Level 1 strategy: the first move of the list.
-first_move([Move|_], Move).
+%   Active are the strategies the cascade runs, highest level first,
+%   ending with `first`.
+%
+%   Example: active_levels(heavy, L) gives L = [heavy, first].
+active_levels(Strategy, Active) :-
+    strategy_levels(All),
+    append(Below, [Strategy|_], All),
+    !,
+    append(Below, [Strategy], UpTo),
+    reverse(UpTo, Active).
+
+%!  apply_level(+Game, +Level, +Candidates, -Kept) is det.
+%
+%   Runs one filter of the cascade (argument order required by foldl/4).
+%   If the filter finds no fit, it has no opinion: Kept = Candidates.
+apply_level(Game, Level, Candidates, Kept) :-
+    level_filter(Level, Game, Candidates, Fits),
+    (   Fits == []
+    ->  Kept = Candidates
+    ;   Kept = Fits
+    ).
+
+%!  level_filter(+Level, +Game, +Candidates, -Fits) is det.
+%
+%   Fits are the candidates that fit the criterion of Level, or []
+%   when none does or the criterion does not apply.
+
+% Level 1: the first candidate. Always decides.
+level_filter(first, _Game, [Move|_], [Move]).
+
+% Level 2: the tile with the most pips.
+level_filter(heavy, _Game, Moves, Heaviest) :-
+    heaviest_moves(Moves, Heaviest).
+
+% Levels 3 to 5: not implemented yet, so no opinion.
+% One clause per level (instead of a variable first argument) so that
+% SWI-Prolog can pick the clause by indexing and leave no choicepoint.
+level_filter(double,  _Game, _Moves, []).
+level_filter(partner, _Game, _Moves, []).
+level_filter(block,   _Game, _Moves, []).
+
+%!  heaviest_moves(+Moves, -Heaviest) is det.
+%
+%   Heaviest are the moves whose tile has the highest pip count (A+B).
+%   Ties are all kept. Both sides of the same tile are kept too.
+heaviest_moves(Moves, Heaviest) :-
+    maplist(move_weight, Moves, Weights),
+    max_list(Weights, Max),
+    include(has_weight(Max), Moves, Heaviest).
+
+%!  move_weight(+Move, -Weight) is det.
+move_weight(move(t(A, B), _Side), Weight) :-
+    Weight is A + B.
+
+%!  has_weight(+Weight, +Move) is semidet.
+has_weight(Weight, Move) :-
+    move_weight(Move, W),
+    W =:= Weight.
