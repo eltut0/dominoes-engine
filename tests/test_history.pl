@@ -40,7 +40,7 @@ test(plays_not_a_list, throws(error(type_error(list, foo), _))) :-
 
 :- end_tests(timeline).
 
-:- begin_tests(partner_seat).
+:- begin_tests(seats).
 
 test(partners_are_two_seats_apart) :-
     partner_seat(0, A),
@@ -48,8 +48,14 @@ test(partners_are_two_seats_apart) :-
     partner_seat(2, C),
     partner_seat(3, D),
     [A, B, C, D] == [2, 3, 0, 1].
+test(next_seat_wraps_around) :-
+    next_seat(0, A),
+    next_seat(1, B),
+    next_seat(2, C),
+    next_seat(3, D),
+    [A, B, C, D] == [1, 2, 3, 0].
 
-:- end_tests(partner_seat).
+:- end_tests(seats).
 
 :- begin_tests(partner_open_ends).
 
@@ -114,3 +120,62 @@ test(wraps_around_for_seat_3) :-
     O == [left-3, right-5].
 
 :- end_tests(partner_open_ends).
+
+:- begin_tests(missing_values).
+
+% Helper: build the timeline and ask the question.
+missing(Seat, Plays, Values) :-
+    timeline(Plays, Timeline),
+    missing_values(Seat, Timeline, Values).
+
+test(empty_timeline) :-
+    missing(1, [], V),
+    V == [].
+test(never_passed) :-
+    missing(1, [played(0, t(3, 5), left),
+                played(1, t(5, 6), right)], V),
+    V == [].
+test(one_pass_reveals_both_ends) :-
+    missing(1, [played(0, t(3, 5), left),
+                passed(1)], V),
+    V == [3, 5].
+test(passes_accumulate_over_time) :-
+    % first pass on ends 3 and 5, second pass on ends 3 and 6.
+    missing(1, [played(0, t(3, 5), left),
+                passed(1),
+                played(2, t(5, 6), right),
+                passed(1)], V),
+    V == [3, 5, 6].
+test(equal_ends_give_one_value) :-
+    missing(1, [played(0, t(4, 4), left),
+                passed(1)], V),
+    V == [4].
+test(sorted_and_without_duplicates) :-
+    % passes on ends 6-5 and on ends 1-5: the 5 repeats.
+    missing(2, [played(0, t(3, 5), left),
+                played(1, t(3, 6), left),
+                passed(2),
+                played(3, t(6, 1), left),
+                passed(2)], V),
+    V == [1, 5, 6].
+test(only_the_passes_of_that_seat_count) :-
+    Plays = [played(0, t(3, 5), left),
+             passed(1),
+             played(2, t(5, 6), right),
+             passed(3)],
+    missing(1, Plays, V1),
+    missing(3, Plays, V3),
+    missing(0, Plays, V0),
+    [V1, V3, V0] == [[3, 5], [3, 6], []].
+test(pass_on_empty_board_reveals_nothing) :-
+    missing(0, [passed(0)], V),
+    V == [].
+test(playing_later_does_not_erase_knowledge) :-
+    % seat 1 passed on 3-5 and later played t(3,2): still no 3 or 5
+    % is assumed to have been in their hand at the time of the pass.
+    missing(1, [played(0, t(3, 5), left),
+                passed(1),
+                played(1, t(3, 2), left)], V),
+    V == [3, 5].
+
+:- end_tests(missing_values).
