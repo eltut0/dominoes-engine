@@ -1,7 +1,9 @@
 :- module(engine_history, [
     timeline/2,           % +Plays, -Timeline
     partner_seat/2,       % +Seat, -Partner
-    partner_open_ends/3   % +Seat, +Timeline, -Open
+    next_seat/2,          % +Seat, -Next
+    partner_open_ends/3,  % +Seat, +Timeline, -Open
+    missing_values/3      % +Seat, +Timeline, -Values
 ]).
 
 :- use_module(library(error)).
@@ -57,6 +59,12 @@ turn_of(played(Seat, Tile, Side), Before, After,
 %   Partners sit two seats apart: 0-2 and 1-3.
 partner_seat(Seat, Partner) :-
     Partner is (Seat + 2) mod 4.
+
+%!  next_seat(+Seat, -Next) is det.
+%
+%   Turns advance with increasing seat number: after 3 comes 0.
+next_seat(Seat, Next) :-
+    Next is (Seat + 1) mod 4.
 
 %!  partner_open_ends(+Seat, +Timeline, -Open) is det.
 %
@@ -117,4 +125,31 @@ still_open(ends(Left, Right), Side-Value) :-
     (   Side == left
     ->  Left =:= Value
     ;   Right =:= Value
+    ).
+
+%!  missing_values(+Seat, +Timeline, -Values) is det.
+%
+%   Values are the pip values that Seat is known NOT to have, deduced
+%   from their passes: when a player passes, they have no tile
+%   matching either end of the board at that moment.
+%
+%     * The knowledge is permanent: tiles are never taken back, so
+%       what a pass revealed stays true for the rest of the game.
+%     * Values is sorted and has no duplicates.
+%     * A pass on an empty board reveals nothing (it cannot happen in a
+%       valid game, since every tile is legal then).
+%     * Only the passes of Seat are used. Plays are not: a player who
+%       played a tile may still hold others with the same pips.
+%     * If Seat never passed, Values is [].
+missing_values(Seat, Timeline, Values) :-
+    findall(Value, passed_value(Seat, Timeline, Value), All),
+    sort(All, Values).
+
+%!  passed_value(+Seat, +Timeline, -Value) is nondet.
+%
+%   Value is one of the two ends shown when Seat passed.
+passed_value(Seat, Timeline, Value) :-
+    member(turn(Seat, passed, ends(Left, Right), _), Timeline),
+    (   Value = Left
+    ;   Value = Right
     ).
