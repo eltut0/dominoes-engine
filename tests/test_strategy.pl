@@ -249,10 +249,124 @@ test(equal_ends_keep_the_value_open) :-
     choose_move(game(0, [t(4, 6), t(4, 3)], Plays), [strategy(partner)], M),
     M == move(t(4, 6), left).
 test(block_falls_back_to_partner) :-
-    % block has no opinion yet, so partner decides.
+    % The next player (seat 1) never passed, so block has no opinion
+    % and partner decides.
     partner_history(P),
     choose_move(game(0, [t(6, 1), t(3, 4), t(0, 0)], P),
                 [strategy(block)], M),
     M == move(t(3, 4), left).
 
 :- end_tests(choose_move_partner).
+
+:- begin_tests(choose_move_block).
+
+% History 1: seat 0 opens t(2,4), seat 1 passes (so seat 1 has no 2 and
+% no 4), seat 2 plays t(1,4) on the right and seat 3 passes.
+% Ends: 2 and 1. Seat 0 is about to play.
+single_blocker_history([played(0, t(2, 4), left),
+                        passed(1),
+                        played(2, t(4, 1), right),
+                        passed(3)]).
+
+% History 2: seat 1 passed twice, on ends 2-4 and on ends 6-5, so it
+% lacks 2, 4, 5 and 6. The partner (seat 2) last played t(2,6) on the
+% left and exposed the 6. Ends: 6 and 5. Seat 0 is about to play.
+several_blockers_history([played(0, t(2, 4), left),
+                          passed(1),
+                          played(2, t(2, 6), left),
+                          passed(3),
+                          played(0, t(4, 5), right),
+                          passed(1),
+                          passed(2),
+                          passed(3)]).
+
+test(single_blocking_move_wins) :-
+    % legal: t(1,2) left, t(1,2) right, t(1,5) right, t(2,6) left.
+    % Only t(1,2) on the right leaves the ends 2-2, both missing in
+    % seat 1. The other levels pick something else.
+    single_blocker_history(P),
+    Game = game(0, [t(1, 2), t(1, 5), t(2, 6), t(0, 0)], P),
+    choose_move(Game, [strategy(block)], B),
+    B == move(t(1, 2), right),
+    choose_move(Game, [strategy(first)], F),
+    F == move(t(1, 2), left),
+    choose_move(Game, [strategy(partner)], Pa),
+    Pa == move(t(2, 6), left),
+    choose_move(Game, [strategy(heavy)], H),
+    H == move(t(2, 6), left).
+test(several_blockers_partner_decides) :-
+    % Blocking moves: t(2,5) right and t(4,6) left. The second one
+    % covers the partner's 6, so partner keeps t(2,5) right.
+    several_blockers_history(P),
+    Game = game(0, [t(4, 6), t(2, 5), t(1, 5), t(0, 6), t(3, 5)], P),
+    choose_move(Game, [strategy(block)], M),
+    M == move(t(2, 5), right).
+test(cascade_levels_on_the_same_hand) :-
+    % The same game gives a different answer at almost every level.
+    several_blockers_history(P),
+    Game = game(0, [t(4, 6), t(2, 5), t(1, 5), t(0, 6), t(3, 5)], P),
+    choose_move(Game, [strategy(first)], F),
+    choose_move(Game, [strategy(heavy)], H),
+    choose_move(Game, [strategy(double)], D),
+    choose_move(Game, [strategy(partner)], Pa),
+    choose_move(Game, [strategy(block)], B),
+    [F, H, D, Pa, B] == [move(t(0, 6), left),
+                         move(t(4, 6), left),
+                         move(t(4, 6), left),
+                         move(t(3, 5), right),
+                         move(t(2, 5), right)].
+test(no_blocking_move_falls_back_to_partner) :-
+    % Seat 1 lacks 2, 4, 5 and 6, but no move leaves both ends in that
+    % set. block has no opinion and the full list goes down to partner,
+    % which spares the 6 on the left.
+    several_blockers_history(P),
+    Game = game(0, [t(3, 6), t(1, 5), t(0, 5)], P),
+    choose_move(Game, [strategy(block)], M),
+    M == move(t(1, 5), right),
+    choose_move(Game, [strategy(heavy)], H),
+    H == move(t(3, 6), left).
+test(passes_of_other_players_are_not_used) :-
+    % Seats 2 and 3 passed, but the next player (seat 1) never did.
+    % Using seat 2's passes would make t(1,2) on the right block.
+    Plays = [played(0, t(2, 4), left),
+             played(1, t(4, 1), right),
+             passed(2),
+             passed(3)],
+    choose_move(game(0, [t(1, 2), t(2, 6)], Plays), [strategy(block)], M),
+    M == move(t(2, 6), left).
+test(blockers_fall_through_double_and_heavy) :-
+    % Seat 1 lacks 2 and 4. Blocking moves: t(2,2) left and t(4,4)
+    % right (both doubles). The partner has no opinion, double keeps
+    % both and heavy picks t(4,4).
+    Plays = [played(0, t(2, 4), left),
+             passed(1),
+             passed(2),
+             passed(3)],
+    Game = game(0, [t(2, 2), t(4, 4), t(2, 6), t(4, 5)], Plays),
+    choose_move(Game, [strategy(block)], B),
+    B == move(t(4, 4), right),
+    choose_move(Game, [strategy(heavy)], H),
+    H == move(t(4, 5), right).
+test(block_outranks_partner_and_next_seat_wraps) :-
+    % Seat 3 plays; the next player is seat 0, who passed on ends 2-5.
+    % The only blocking move, t(5,6) left, covers the partner's 6, but
+    % block is above partner: it is not discarded.
+    Plays = [played(1, t(2, 4), left),
+             played(2, t(4, 1), right),
+             played(3, t(1, 5), right),
+             passed(0),
+             played(1, t(2, 6), left),
+             passed(2)],
+    Game = game(3, [t(5, 6), t(0, 6), t(3, 5)], Plays),
+    choose_move(Game, [strategy(block)], B),
+    B == move(t(5, 6), left),
+    choose_move(Game, [strategy(partner)], Pa),
+    Pa == move(t(5, 6), right).
+test(block_result_is_always_legal) :-
+    several_blockers_history(P),
+    Game = game(0, [t(4, 6), t(2, 5), t(1, 5), t(0, 6), t(3, 5)], P),
+    legal_moves(Game, Moves),
+    choose_move(Game, [strategy(block)], M),
+    memberchk(M, Moves).
+
+:- end_tests(choose_move_block).
