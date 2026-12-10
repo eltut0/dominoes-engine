@@ -6,6 +6,9 @@
 :- use_module(library(error)).
 :- use_module(library(lists)).
 :- use_module(library(apply)).
+:- use_module(library(pairs)).
+:- use_module(engine_board).
+:- use_module(engine_history).
 
 /** <module> Bot strategies of the domino engine
 
@@ -30,8 +33,8 @@ level down to `first`. Each one is a filter over the candidates:
 `first` is always the last filter and keeps exactly one move, so the
 cascade always ends with a single move.
 
-Work in progress: `first`, `heavy` and `double` are implemented.
-`partner` and `block` have no opinion yet (steps 5 and 7).
+Work in progress: `first`, `heavy`, `double` and `partner` are
+implemented. `block` has no opinion yet (step 7).
 
 Internal module: clients must use the `engine` module instead.
 */
@@ -76,6 +79,7 @@ valid_strategy(Name) :-
 %   never empty) by running the cascade that starts at Strategy.
 %
 %   If Moves is `[pass]`, Move is `pass` whatever the strategy.
+%   Game must already be valid (legal_moves/2 checks it).
 select_move(Strategy, Game, Moves, Move) :-
     (   Moves == [pass]
     ->  Move = pass
@@ -126,9 +130,12 @@ level_filter(heavy, _Game, Moves, Heaviest) :-
 level_filter(double, _Game, Moves, Doubles) :-
     include(is_double_move, Moves, Doubles).
 
-% Levels 4 and 5: not implemented yet, so no opinion.
-level_filter(partner, _Game, _Moves, []).
-level_filter(block,   _Game, _Moves, []).
+% Level 4: moves that keep the partner's exposed ends showing.
+level_filter(partner, Game, Moves, Spared) :-
+    partner_spared_moves(Game, Moves, Spared).
+
+% Level 5: not implemented yet, so no opinion.
+level_filter(block, _Game, _Moves, []).
 
 %!  heaviest_moves(+Moves, -Heaviest) is det.
 %
@@ -152,3 +159,37 @@ has_weight(Weight, Move) :-
 %
 %   True if the tile of Move is a double, such as t(4,4).
 is_double_move(move(t(A, A), _Side)).
+
+%!  partner_spared_moves(+Game, +Moves, -Spared) is det.
+%
+%   Spared are the moves after which every value that the partner
+%   exposed with their last play (and that is still open) keeps
+%   showing at some end of the board.
+%
+%   Spared is [] (no opinion) when there is nothing to protect: the
+%   partner has not played, only passed, or their end was covered.
+%   It can also be [] when every move covers the partner's end.
+partner_spared_moves(game(Seat, _Hand, Plays), Moves, Spared) :-
+    timeline(Plays, Timeline),
+    partner_open_ends(Seat, Timeline, Open),
+    pairs_values(Open, Values),
+    (   Values == []
+    ->  Spared = []
+    ;   board_ends(Plays, Ends),
+        include(spares_values(Seat, Ends, Values), Moves, Spared)
+    ).
+
+%!  spares_values(+Seat, +Ends, +Values, +Move) is semidet.
+%
+%   True if, after Move is played on a board showing Ends, every pip
+%   value in Values is still showing at some end.
+spares_values(Seat, Ends, Values, move(Tile, Side)) :-
+    apply_play(played(Seat, Tile, Side), Ends, After),
+    forall(member(Value, Values), shows_value(After, Value)).
+
+%!  shows_value(+Ends, +Value) is semidet.
+shows_value(ends(Left, Right), Value) :-
+    (   Value =:= Left
+    ->  true
+    ;   Value =:= Right
+    ).
