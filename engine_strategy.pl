@@ -33,8 +33,37 @@ level down to `first`. Each one is a filter over the candidates:
 `first` is always the last filter and keeps exactly one move, so the
 cascade always ends with a single move.
 
+## Decision log
+
+When the Prolog flag `domino_log` is `true`, the cascade writes one
+line per event to `user_error`. The flag is `false` by default, and
+logging never changes the chosen move.
+
+    set_prolog_flag(domino_log, true).
+
+Every line starts with `[domino] `, then the event name, then
+`key=value` pairs separated by single spaces. Values never contain
+spaces. Tiles are written `A-B`, moves `A-B:Side` (or `pass`), and
+lists of moves are joined with commas.
+
+    [domino] decision seat=S strategy=NAME legal=MOVES
+    [domino] level name=NAME in=N out=M verdict=filtered kept=MOVES
+    [domino] level name=NAME in=N out=N verdict=no_opinion
+    [domino] result seat=S move=MOVE
+    [domino] result seat=S move=pass reason=forced
+
+  * `decision`: who is choosing, with which strategy, and the legal
+    moves (the candidates the cascade starts with).
+  * `level`: one line per strategy that runs, from the highest level
+    down to `first`. `filtered` means some candidates fit and only
+    those (`kept`) go on to the next level. `no_opinion` means none
+    fit (or the criterion did not apply), so all candidates go on.
+  * `result`: the move finally returned.
+
 Internal module: clients must use the `engine` module instead.
 */
+
+:- create_prolog_flag(domino_log, false, [type(boolean), keep(true)]).
 
 %!  strategy_levels(-Names) is det.
 %
@@ -78,10 +107,17 @@ valid_strategy(Name) :-
 %   If Moves is `[pass]`, Move is `pass` whatever the strategy.
 %   Game must already be valid (legal_moves/2 checks it).
 select_move(Strategy, Game, Moves, Move) :-
+    Game = game(Seat, _Hand, _Plays),
+    moves_text(Moves, LegalText),
+    log_line("decision seat=~w strategy=~w legal=~w",
+             [Seat, Strategy, LegalText]),
     (   Moves == [pass]
-    ->  Move = pass
+    ->  Move = pass,
+        log_line("result seat=~w move=pass reason=forced", [Seat])
     ;   active_levels(Strategy, Levels),
-        foldl(apply_level(Game), Levels, Moves, [Move])
+        foldl(apply_level(Game), Levels, Moves, [Move]),
+        move_text(Move, MoveText),
+        log_line("result seat=~w move=~w", [Seat, MoveText])
     ).
 
 %!  active_levels(+Strategy, -Active) is det.
@@ -101,11 +137,19 @@ active_levels(Strategy, Active) :-
 %
 %   Runs one filter of the cascade (argument order required by foldl/4).
 %   If the filter finds no fit, it has no opinion: Kept = Candidates.
+%   Logs one `level` line either way.
 apply_level(Game, Level, Candidates, Kept) :-
     level_filter(Level, Game, Candidates, Fits),
+    length(Candidates, In),
     (   Fits == []
-    ->  Kept = Candidates
-    ;   Kept = Fits
+    ->  Kept = Candidates,
+        log_line("level name=~w in=~w out=~w verdict=no_opinion",
+                 [Level, In, In])
+    ;   Kept = Fits,
+        length(Fits, Out),
+        moves_text(Fits, KeptText),
+        log_line("level name=~w in=~w out=~w verdict=filtered kept=~w",
+                 [Level, In, Out, KeptText])
     ).
 
 %!  level_filter(+Level, +Game, +Candidates, -Fits) is det.
@@ -219,3 +263,35 @@ blocks_next(Seat, Ends, Missing, move(Tile, Side)) :-
     After = ends(Left, Right),
     memberchk(Left, Missing),
     memberchk(Right, Missing).
+
+% ---------------------------------------------------------------------
+% Decision log
+% ---------------------------------------------------------------------
+
+%!  log_line(+Format, +Args) is det.
+%
+%   Writes `[domino] ` plus the formatted text as one line to
+%   user_error, but only when the flag `domino_log` is true. This is
+%   the single place that decides where the log goes.
+log_line(Format, Args) :-
+    (   current_prolog_flag(domino_log, true)
+    ->  format(user_error, "[domino] ", []),
+        format(user_error, Format, Args),
+        nl(user_error)
+    ;   true
+    ).
+
+%!  move_text(+Move, -Text) is det.
+%
+%   `move(t(3,4), left)` becomes `3-4:left`; `pass` stays `pass`.
+move_text(pass, pass) :-
+    !.
+move_text(move(t(A, B), Side), Text) :-
+    format(atom(Text), "~w-~w:~w", [A, B, Side]).
+
+%!  moves_text(+Moves, -Text) is det.
+%
+%   The moves as texts joined with commas.
+moves_text(Moves, Text) :-
+    maplist(move_text, Moves, Texts),
+    atomic_list_concat(Texts, ',', Text).
