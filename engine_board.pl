@@ -1,5 +1,6 @@
 :- module(engine_board, [
-    board_ends/2    % +Plays, -Ends
+    board_ends/2,    % +Plays, -Ends
+    apply_play/3     % +Play, +EndsBefore, -EndsAfter
 ]).
 
 :- use_module(library(error)).
@@ -37,8 +38,11 @@ board_ends(Plays, Ends) :-
     must_be(list, Plays),
     foldl(apply_play, Plays, empty, Ends).
 
-%   apply_play(+Play, +EndsBefore, -EndsAfter)
-%   Argument order is the one foldl/4 requires.
+%!  apply_play(+Play, +EndsBefore, -EndsAfter) is det.
+%
+%   EndsAfter is the board after Play happens on a board that showed
+%   EndsBefore. The argument order is the one foldl/4 requires.
+%   Raises the same errors as board_ends/2.
 apply_play(Play, Before, After) :-
     must_be(nonvar, Play),
     (   Play = passed(_)
