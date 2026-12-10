@@ -33,9 +33,6 @@ level down to `first`. Each one is a filter over the candidates:
 `first` is always the last filter and keeps exactly one move, so the
 cascade always ends with a single move.
 
-Work in progress: `first`, `heavy`, `double` and `partner` are
-implemented. `block` has no opinion yet (step 7).
-
 Internal module: clients must use the `engine` module instead.
 */
 
@@ -134,8 +131,9 @@ level_filter(double, _Game, Moves, Doubles) :-
 level_filter(partner, Game, Moves, Spared) :-
     partner_spared_moves(Game, Moves, Spared).
 
-% Level 5: not implemented yet, so no opinion.
-level_filter(block, _Game, _Moves, []).
+% Level 5: moves that leave the next player without a possible play.
+level_filter(block, Game, Moves, Blocking) :-
+    blocking_moves(Game, Moves, Blocking).
 
 %!  heaviest_moves(+Moves, -Heaviest) is det.
 %
@@ -193,3 +191,31 @@ shows_value(ends(Left, Right), Value) :-
     ->  true
     ;   Value =:= Right
     ).
+
+%!  blocking_moves(+Game, +Moves, -Blocking) is det.
+%
+%   Blocking are the moves after which BOTH board ends show values
+%   that the next player is known not to have (deduced from their
+%   earlier passes), so they are forced to pass.
+%
+%   Blocking is [] (no opinion) when the next player has never passed
+%   (nothing is known about their hand) or when no move blocks.
+blocking_moves(game(Seat, _Hand, Plays), Moves, Blocking) :-
+    timeline(Plays, Timeline),
+    next_seat(Seat, Next),
+    missing_values(Next, Timeline, Missing),
+    (   Missing == []
+    ->  Blocking = []
+    ;   board_ends(Plays, Ends),
+        include(blocks_next(Seat, Ends, Missing), Moves, Blocking)
+    ).
+
+%!  blocks_next(+Seat, +Ends, +Missing, +Move) is semidet.
+%
+%   True if, after Move is played on a board showing Ends, both ends
+%   show a value in Missing.
+blocks_next(Seat, Ends, Missing, move(Tile, Side)) :-
+    apply_play(played(Seat, Tile, Side), Ends, After),
+    After = ends(Left, Right),
+    memberchk(Left, Missing),
+    memberchk(Right, Missing).
