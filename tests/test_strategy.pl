@@ -173,3 +173,86 @@ test(double_result_is_always_legal) :-
     memberchk(M, Moves).
 
 :- end_tests(choose_move_double).
+
+:- begin_tests(choose_move_partner).
+
+% Shared history: seat 1 opens with t(3,5), then seat 2 (the partner of
+% seat 0) plays t(5,6) on the right. Ends are 3 and 6, and the partner
+% exposed the 6.
+partner_history([played(1, t(3, 5), left),
+                 played(2, t(5, 6), right)]).
+
+test(avoids_covering_the_partner_end) :-
+    % legal: t(1,6) right (covers the 6), t(3,4) left (keeps the 6).
+    partner_history(P),
+    Game = game(0, [t(6, 1), t(3, 4), t(0, 0)], P),
+    choose_move(Game, [strategy(partner)], M),
+    M == move(t(3, 4), left),
+    % Without partner the tie in weight is decided by first.
+    choose_move(Game, [strategy(heavy)], H),
+    H == move(t(1, 6), right).
+test(all_moves_cover_means_no_opinion) :-
+    % Both legal moves are on the right end: no opinion, heavy decides.
+    partner_history(P),
+    choose_move(game(0, [t(6, 1), t(6, 2)], P), [strategy(partner)], M),
+    M == move(t(2, 6), right).
+test(partner_spares_then_double_decides) :-
+    % legal: t(1,6) right (covers), t(3,3) left, t(3,4) left.
+    % partner keeps the last two, double picks t(3,3).
+    partner_history(P),
+    Game = game(0, [t(3, 3), t(3, 4), t(6, 1)], P),
+    choose_move(Game, [strategy(partner)], M),
+    M == move(t(3, 3), left),
+    choose_move(Game, [strategy(heavy)], H),
+    H == move(t(1, 6), right).
+test(double_on_the_partner_end_is_spared) :-
+    % t(6,6) on the right keeps the 6 showing; t(1,6) would hide it.
+    partner_history(P),
+    Game = game(0, [t(6, 6), t(6, 1)], P),
+    choose_move(Game, [strategy(partner)], M),
+    M == move(t(6, 6), right),
+    choose_move(Game, [strategy(first)], F),
+    F == move(t(1, 6), right).
+test(partner_opening_only_doubles_spare) :-
+    % The partner opened: both ends (3 and 5) are theirs. Only the
+    % double on the 3 keeps both showing.
+    Game = game(0, [t(3, 3), t(5, 6), t(3, 4)], [played(2, t(3, 5), left)]),
+    choose_move(Game, [strategy(partner)], M),
+    M == move(t(3, 3), left),
+    choose_move(Game, [strategy(heavy)], H),
+    H == move(t(5, 6), right).
+test(partner_that_only_passed_gives_no_opinion) :-
+    % Nothing to protect: heavy decides (first would pick t(3,4)).
+    Game = game(0, [t(5, 6), t(3, 4)],
+                [played(1, t(3, 5), left), passed(2)]),
+    choose_move(Game, [strategy(partner)], M),
+    M == move(t(5, 6), right).
+test(covered_partner_end_is_not_protected) :-
+    % Seat 3 covered the partner's 6: the ends are 3 and 2 now, so
+    % there is nothing to protect. Heavy decides (first: t(1,2)).
+    Plays = [played(1, t(3, 5), left),
+             played(2, t(5, 6), right),
+             played(3, t(6, 2), right)],
+    choose_move(game(0, [t(3, 4), t(2, 1)], Plays), [strategy(partner)], M),
+    M == move(t(3, 4), left).
+test(equal_ends_keep_the_value_open) :-
+    % Ends end up as 4 and 4 after the partner's last play. Whatever
+    % end is covered, a 4 keeps showing: no move is penalized, so the
+    % cascade falls down to heavy.
+    Plays = [played(1, t(1, 2), left),
+             played(2, t(2, 4), right),
+             played(3, t(0, 1), left),
+             played(0, t(0, 5), left),
+             passed(1),
+             played(2, t(4, 5), left),
+             passed(3)],
+    choose_move(game(0, [t(4, 6), t(4, 3)], Plays), [strategy(partner)], M),
+    M == move(t(4, 6), left).
+test(block_falls_back_to_partner) :-
+    % block has no opinion yet, so partner decides.
+    partner_history(P),
+    choose_move(game(0, [t(6, 1), t(3, 4), t(0, 0)], P),
+                [strategy(block)], M),
+    M == move(t(3, 4), left).
+
+:- end_tests(choose_move_partner).
